@@ -1,5 +1,8 @@
 from pyproj import Transformer
 
+# Building a Transformer is expensive, so do it once rather than per record
+_irish_grid_to_wgs84 = Transformer.from_crs("epsg:29903", "epsg:4326")
+
 def xy2irishgrid(x, y):
     """
     Convert x and y coordinate integers into irish grid reference string
@@ -37,7 +40,6 @@ def xy2irishgrid(x, y):
     return grid_ref
 
 def xy2latlon(x, y):
-    transformer = Transformer.from_crs("epsg:29903", "epsg:4326")
-    lat, lon = transformer.transform(x , y)
+    lat, lon = _irish_grid_to_wgs84.transform(x, y)
     lat, lon = round(lat,6), round(lon,6)
     return lat, lon

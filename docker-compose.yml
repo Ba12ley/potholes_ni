@@ -1,68 +1,58 @@
 services:
   mongo:
     container_name: pothole_mongodb_db
-    image: mongo
-    restart: always
+    image: mongo:8.0
+    restart: unless-stopped
+    # Keep Mongo's cache inside the container memory limit on a small droplet
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
     environment:
-      MONGO_INITDB_DATABASE_NAME: ${DB_NAME}
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
     volumes:
       - ./mongo-volume:/data/db
+    # Only reachable from the droplet itself (use an SSH tunnel for Compass etc.)
     ports:
-      - 2000:27017
+      - 127.0.0.1:2000:27017
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     deploy:
       resources:
         limits:
           memory: 512M
-        reservations:
-          memory: 256M
 
   api:
     container_name: pothole_api
     build: .
-    command: bash -c "uvicorn main:api --host 0.0.0.0 --port 8000 --timeout-keep-alive 15 --limit-max-requests 1000"
-    environment:
-      - ENVIRONMENT=development
-      - TESTING=0
-      - DB_NAME=${DB_NAME}
-      - MONGO_ROOT_USERNAME=${MONGO_ROOT_USERNAME}
-      - MONGO_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD}
-      - MONGO_HOST=mongo
-      - MONGO_PORT=27017
+    env_file: .env
     volumes:
-      - .:/pothole_mongodb_db
-      - ./data:/app/data
+      - ./data:/potholes_ni/data
     ports:
       - 8000:8000
     depends_on:
-      - mongo
-    restart: always
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
     deploy:
       resources:
         limits:
           memory: 400M
-        reservations:
-          memory: 200M
 
-  data-init:
+  # Clears and reloads the data on the 1st of each month (and on first start)
+  updater:
+    container_name: pothole_updater
     build: .
-    command: python init_data.py
-    environment:
-      - ENVIRONMENT=development
-      - DB_NAME=${DB_NAME}
-      - MONGO_ROOT_USERNAME=${MONGO_ROOT_USERNAME}
-      - MONGO_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD}
-      - MONGO_HOST=mongo
-      - MONGO_PORT=27017
+    command: ["python", "updater.py"]
+    env_file: .env
     volumes:
-      - ./data:/app/data
-      - .:/pothole_mongodb_db
+      - ./data:/potholes_ni/data
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
     deploy:
       resources:
         limits:
-          memory: 800M
-    profiles: ["init"]
-
+          memory: 300M

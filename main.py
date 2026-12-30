@@ -1,38 +1,26 @@
 import fastapi
 import uvicorn
 import os
-from beanie.odm import views
 from dotenv import load_dotenv
 from contextlib import asynccontextmanager
-import asyncio
 from db.database_mongo import init_ni_potholes_db
-from services.make_geojson import export_potholes_to_geojson
 import views.web_view
 from api_calls import potholes
 
 load_dotenv('.env')
-conn_str = f"{os.environ['MONGODB_URL']}"
 
 
 @asynccontextmanager
 async def lifespan(app: fastapi.FastAPI):
-    try:
-        client = await init_ni_potholes_db(conn_str)
-        print("Database initialized")
+    # Fail startup if Mongo is unreachable, so the container restarts rather than serving errors
+    client = await init_ni_potholes_db(os.environ['MONGODB_URL'])
+    print("Database initialized")
 
-
-    except Exception as e:
-        print(f"Failed to initialize database: {e}")
-        client = None
-
-    if client:
-        asyncio.create_task(export_potholes_to_geojson())
-        print("GeoJSON export scheduled")
+    # Data loading and the GeoJSON export are owned by updater.py
     yield
 
-    if client:
-        client.close()
-        print("Database shutdown")
+    await client.close()
+    print("Database shutdown")
 
 
 api = fastapi.FastAPI(lifespan=lifespan)
