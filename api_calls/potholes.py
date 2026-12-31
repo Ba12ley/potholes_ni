@@ -8,7 +8,7 @@ from models.model_potholes import Pothole, reponse_model
 router = fastapi.APIRouter()
 
 NEARBY_RADIUS_M = 8000
-TRAVELING_RADIUS_M = 1000
+TRAVELING_RADIUS_M = 500
 
 
 def parse_position(current_position: str) -> tuple[float, float]:
